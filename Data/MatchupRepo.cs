@@ -1,4 +1,6 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using lolMatchupAnalyzer.Models;
 
@@ -6,59 +8,94 @@ namespace lolMatchupAnalyzer.Data
 {
     public class MatchupRepo
     {
-        private readonly List<Champion> _champions = new();
+        private readonly List<Champion> _champions;
         private readonly List<Matchup> _matchups = new();
 
         public MatchupRepo()
         {
-            SeedChampions();
+            _champions = LoadChampionsFromDataDragon();
             SeedMatchups();
         }
 
-        private void SeedChampions()
+        
+        /// Leser alle champions fra Data/dataDragon.json ved hjelp av DataDragonChampionLoader.
+        
+        private List<Champion> LoadChampionsFromDataDragon()
         {
-            _champions.Add(new Champion("Darius", Role.Top));
-            _champions.Add(new Champion("Garen", Role.Top));
-            _champions.Add(new Champion("Zed", Role.Mid));
-            _champions.Add(new Champion("Lux", Role.Mid));
-            _champions.Add(new Champion("Vayne", Role.Adc));
-            _champions.Add(new Champion("Caitlyn", Role.Adc));
-            _champions.Add(new Champion("Thresh", Role.Support));
-            _champions.Add(new Champion("Malphite", Role.Support));
-            // skal legge til flere - finne et sted å importere fra, sleppe å legge inn manuelt
+            // BaseDirectory peker på bin/Debug/netX/ normalt
+            var basePath = AppContext.BaseDirectory;
+            var jsonPath = Path.Combine(basePath, "Data", "dataDragon.json");
+
+            var loader = new DataDragonChampionLoader(jsonPath);
+            return loader.LoadChampions();
         }
 
+        
+        /// Henter en champion fra den lastede champion-listen, eller kaster hvis den ikke finnes.
+        
         private Champion GetChampion(string name)
         {
-            return _champions.First(c=> c.Name.ToLower() == name.ToLower());
+            var champ = _champions
+                .FirstOrDefault(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+
+            if (champ == null)
+            {
+                throw new InvalidOperationException(
+                    $"Finner ikke champion med navn '{name}' i DataDragon-dataen.");
+            }
+
+            return champ;
         }
 
+        /// Hardkoder noen få matchups oppå DataDragon-champions.
+        
+        
         private void SeedMatchups()
         {
-            // eks. darius garen top
+            // Eksempel: Darius vs Garen top
             _matchups.Add(new Matchup(
                 myChampion: GetChampion("Darius"),
                 enemyChampion: GetChampion("Garen"),
                 lane: Lane.Top,
                 difficulty: MatchupDifficulty.Even,
                 advice: new MatchupAdvice(
-                    earlyGameTips: "Abuse sterk lvl 1 med passive, kanseler han fra xp. Men ta hensyn til hans passive healing",
-                    midGameTips: "Prøv å force fights, da han outscaler deg. Roam hvis han free farmer under turret",
-                    generalTips: "Bygg anti-armor, og attack han ofte for å hindre passive healing"
+                    earlyGameTips: "Abuse level 1–3 med Q og auto-attacks, men respekter Garen sin passive regen.",
+                    midGameTips: "Prøv å få lead før han stakker armor. Roam hvis han bare farm’er under tower.",
+                    generalTips: "Ikke ta lange trades i store waves. Bygg litt armor tidlig."
+                )
+            ));
+
+            // Eksempel: Yasuo vs Zed mid
+            _matchups.Add(new Matchup(
+                myChampion: GetChampion("Yasuo"),
+                enemyChampion: GetChampion("Zed"),
+                lane: Lane.Mid,
+                difficulty: MatchupDifficulty.Hard,
+                advice: new MatchupAdvice(
+                    earlyGameTips: "Respekter level 3–6 fra Zed. Farm trygt og bruk wind wall smart mot Q.",
+                    midGameTips: "Kjøp defensive items tidlig (f.eks. Plated Steelcaps). Track shadows.",
+                    generalTips: "Teamfights er ofte bedre for deg enn 1v1. Ping når han roamer."
                 )
             ));
         }
+
+      
+        /// Returnerer alle champions (fra DataDragon), sortert alfabetisk.
         public IEnumerable<Champion> GetAllChampions()
-        { return _champions.OrderBy(c => c.Name);
+        {
+            return _champions.OrderBy(c => c.Name);
         }
 
+        
+        /// Finner en matchup basert på mine/fiendens champion-navn og lane.
+        /// Returnerer null hvis vi ikke har definert en matchup.
+        
         public Matchup? FindMatchup(string myChampionName, string enemyChampionName, Lane lane)
         {
             return _matchups.FirstOrDefault(m =>
-                m.MyChampion.Name.ToLower() == myChampionName.ToLower() &&
-                m.EnemyChampion.Name.ToLower() == enemyChampionName.ToLower() &&
+                m.MyChampion.Name.Equals(myChampionName, StringComparison.OrdinalIgnoreCase) &&
+                m.EnemyChampion.Name.Equals(enemyChampionName, StringComparison.OrdinalIgnoreCase) &&
                 m.Lane == lane);
-
         }
     }
 }
